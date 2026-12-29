@@ -83,6 +83,11 @@ body.lecture :is(.outils,#ajouter,#selec,#sans,#auto,#toutclasser,#police,#appli
 body.lecture #mur :is(textarea,.cl input){pointer-events:none;background:none;padding-inline:0}
 body.lecture #mur :is(textarea,.cl input)::placeholder{color:transparent}
 body.lecture .cl button{pointer-events:none}
+#porte{position:fixed;inset:0;background:var(--bg);z-index:20;display:grid;place-items:center;padding:24px;overflow:auto}
+#porte form{width:min(460px,100%)}#porte h1{font-size:clamp(34px,6vw,56px);margin-bottom:28px}
+#porte input[type=password],#porte input[type=text],#dmdp input[type=text]{width:100%}
+.coche{display:flex;gap:10px;align-items:center;min-height:44px;margin:6px 0}.coche input{width:20px;height:20px;min-height:0;accent-color:#111}
+.act button:disabled{opacity:.5}
 footer{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;border-top:1px solid var(--ink);padding-block:8px}
 footer a{color:inherit;padding-block:10px}
 #dcle p{margin:0 0 10px}#dcle ol{margin:0 0 14px;padding-left:1.3em}#dcle a{color:inherit}
@@ -145,7 +150,17 @@ body.depot::after{content:"Déposer pour épingler";position:fixed;inset:12px;bo
   <p id="rien" hidden>Aucune image ne correspond.</p>
   <ul id="mur"></ul>
 </main>
-<footer class="pad"><a href="/">ada_loom</a><button type="button" class="nu" id="gestion">Gérer</button></footer>
+<footer class="pad"><a href="/">ada_loom</a><button type="button" class="nu" id="gestion">Gérer</button><button type="button" class="nu" id="verrou" hidden>Verrouiller</button></footer>
+<div id="porte" hidden><form id="fporte"><h1>Théâtre Elizabeth Czerczuk</h1>
+  <input id="mdp" type="password" autocomplete="current-password" aria-label="Mot de passe" placeholder="Mot de passe" required>
+  <label class="coche"><input type="checkbox" id="garder" checked>Se souvenir de moi sur cet appareil</label>
+  <p id="eporte" role="alert" style="margin:0 0 10px"></p><button id="bporte">Entrer</button></form></div>
+<dialog id="dmdp" aria-labelledby="tmdp"><form id="fmdp">
+  <h2 id="tmdp" style="font-size:28px;margin-bottom:12px">Mot de passe des visiteurs</h2>
+  <p style="margin:0 0 10px">Il protège toutes les images et les légendes. Note-le : s’il est perdu, les images le sont aussi, sauf sur les appareils déjà connectés.</p>
+  <input id="nmdp" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" minlength="12" required aria-label="Nouveau mot de passe" placeholder="12 caractères au moins">
+  <p id="emdp" role="alert" style="margin:8px 0 0"></p>
+  <div class="act"><button id="bmdp">Enregistrer</button><button type="button" id="gmdp">En générer un</button><button type="button" id="amdp">Fermer</button></div></form></dialog>
 <dialog id="dcle" aria-labelledby="tcle">
   <h2 id="tcle" style="font-size:28px;margin-bottom:12px">Gérer l’épinglier</h2>
   <div id="cleoff">
@@ -157,7 +172,7 @@ body.depot::after{content:"Déposer pour épingler";position:fixed;inset:12px;bo
     <form id="fcle"><input id="cle" type="password" autocomplete="off" aria-label="Clé GitHub" placeholder="github_pat_…" required style="width:100%"><p id="ecle" role="alert" style="margin-top:8px"></p><div class="act"><button>Se connecter</button><button type="button" id="acle">Fermer</button></div></form>
     <p style="margin-top:14px">La clé reste dans ce navigateur. Elle donne le droit de modifier le dépôt du site : ne la communique à personne.</p>
   </div>
-  <div id="cleon"><p>Tu peux épingler et modifier depuis ce navigateur.</p><div class="act"><button id="deco">Se déconnecter</button><button id="fcleon">Fermer</button></div></div>
+  <div id="cleon"><p>Tu peux épingler et modifier depuis ce navigateur.</p><div class="act"><button id="chmdp">Changer le mot de passe</button><button id="deco">Se déconnecter</button><button id="fcleon">Fermer</button></div></div>
 </dialog>
 
 <style>
@@ -200,8 +215,8 @@ dialog::backdrop{background:#222c}
   </form>
 </dialog>
 
-<script src="mots.js"></script>
-<script src="stockage.js"></script>
+<script src="mots.js?v=2"></script>
+<script src="stockage.js?v=2"></script>
 <script>
 {
 const proprio=STOCK.proprietaire;if(!proprio)document.body.classList.add('lecture');
@@ -235,7 +250,7 @@ const POLOGNE=[
  {nom:'Bibliothèques numériques FBC',l:'pl',url:'https://fbc.pionier.net.pl/search/query?q=*'},
  {nom:'Europeana, Pologne',l:'pl',url:'https://www.europeana.eu/fr/search?query=*&qf=TYPE%3A%22IMAGE%22&qf=COUNTRY%3A%22Poland%22&reusability=open'},
  {nom:'Culture.pl',l:'pl',url:G+'site:culture.pl%20*'}];
-let interne=false,db,assets,dl,sample,auto=true,theme=null,mots=[],grouper=false,perso=[],pins=[],courant=null,sansLeg=false,recu=false;
+let demandeMdp=false,interne=false,db,assets,dl,sample,auto=true,theme=null,mots=[],grouper=false,perso=[],pins=[],courant=null,sansLeg=false,recu=false;
 const cartes=new Map(), attente=new Map();
 const dit=t=>$('etat').textContent=t;
 const plat=s=>(s||'').replace(/[łŁ]/g,'l').replace(/œ/g,'oe').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -305,11 +320,15 @@ $('fsite').addEventListener('submit',async e=>{
 
 /* mur */
 function haut(t){if(!CSS.supports('field-sizing','content')){t.style.height='auto';t.style.height=t.scrollHeight+2+'px'}}
+// images déchiffrées à l'approche de l'écran, puis gardées
+const locales=new Map();
+const locale=a=>{if(!locales.has(a))locales.set(a,STOCK.image(a).then(b=>URL.createObjectURL(b)).catch(e=>{locales.delete(a);throw e}));return locales.get(a)};
+const voitImg=new IntersectionObserver(l=>l.forEach(e=>{if(!e.isIntersecting)return;const im=e.target;voitImg.unobserve(im);locale(im.asset).then(u=>im.src=u,()=>{im.alt='Image inaccessible'})}),{rootMargin:'800px'});
 function carte(p){
   const li=document.createElement('li');
   li.innerHTML='<button type="button" class="vue" aria-label="Agrandir"><img alt="" loading="lazy"></button><textarea rows="1" placeholder="Légende" aria-label="Légende" maxlength="4000"></textarea><div class="cl"><input class="theme" list="dthemes" placeholder="Thème" aria-label="Thème" maxlength="60"><input class="mot" list="dmots" placeholder="+ mot-clé" aria-label="Ajouter un mot-clé" maxlength="60"><span class="encol"></span></div><div class="src"><a target="_blank" rel="noopener"></a></div>';
   li.style.setProperty('--r',Math.min(3.2,Math.max(.35,(p.w/p.h)||1)));
-  li.querySelector('img').src=STOCK.url(p.asset);
+  const im=li.querySelector('img');im.removeAttribute('loading');im.asset=p.asset;voitImg.observe(im);
   li.dataset.id=p.id;li.querySelector('.vue').onclick=()=>selection?bascule(p.id):ouvre(p.id);
   const a=li.querySelector('a');
   if(web(p.source)){a.href=p.source;a.textContent=p.titre||hote(p.source);a.title=p.source}else a.remove();
@@ -628,7 +647,7 @@ addEventListener('message',async e=>{
 /* agrandi */
 function ouvre(id){
   const p=pins.find(x=>x.id===id);if(!p)return;courant=id;
-  $('gimg').src=STOCK.url(p.asset);
+  $('gimg').removeAttribute('src');locale(p.asset).then(u=>{if(courant===id)$('gimg').src=u}).catch(()=>{});
   $('gleg').textContent=cartes.get(id)?.t.value||'';
   const a=$('gsrc');a.hidden=!web(p.source);if(web(p.source)){a.href=p.source;a.textContent=p.titre||p.source}
   $('suppr').textContent='Supprimer';$('avant').hidden=$('apres').hidden=!col;
@@ -646,7 +665,7 @@ $('suppr').onclick=async()=>{
 const nomme=(p,i)=>{
   const l=(cartes.get(p.id)?.t.value||p.titre||'image').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||'image';
   return(i==null?'':String(i+1).padStart(3,'0')+'-')+l+({'image/png':'.png','image/gif':'.gif','image/webp':'.webp','image/svg+xml':'.svg'}[p.type]||'.jpg')};
-const lit=async p=>{const r=await fetch(STOCK.url(p.asset));if(!r.ok)throw new Error('image inaccessible');return r.blob()};
+const lit=p=>STOCK.image(p.asset);
 const annule=e=>{if(e?.code==='declined')compte();else dit('Téléchargement impossible : '+(e?.message||e))};
 $('gdl').onclick=async()=>{const p=pins.find(x=>x.id===courant);try{await dl.save({filename:nomme(p),data:await lit(p)})}catch(e){annule(e)}};
 $('exporter').onclick=async()=>{
@@ -684,6 +703,27 @@ $('gestion').onclick=()=>{$('cleoff').hidden=proprio;$('cleon').hidden=!proprio;
 $('acle').onclick=$('fcleon').onclick=()=>$('dcle').close();
 $('deco').onclick=()=>{STOCK.deconnecte();location.reload()};
 $('fcle').addEventListener('submit',async e=>{e.preventDefault();$('ecle').textContent='Vérification…';try{await STOCK.connecte($('cle').value);$('cle').value='';location.reload()}catch(x){$('ecle').textContent='Connexion impossible : '+(x?.message||x)}});
+/* mot de passe */
+const porte=()=>{$('porte').hidden=false;document.querySelectorAll('dialog[open]').forEach(d=>d.close());$('mdp').focus()};
+addEventListener('epinglier-verrou',porte);
+$('fporte').addEventListener('submit',async e=>{
+  e.preventDefault();$('bporte').disabled=true;$('eporte').textContent='Ouverture…';
+  try{await STOCK.ouvre($('mdp').value,$('garder').checked);$('mdp').value='';$('eporte').textContent='';$('porte').hidden=true}
+  catch(x){$('eporte').textContent=x.message==='mot de passe incorrect'?'Mot de passe incorrect.':'Ouverture impossible : '+x.message;$('mdp').select()}
+  $('bporte').disabled=false;
+});
+$('verrou').onclick=()=>{STOCK.oublie();location.reload()};
+const ouvreMdp=()=>{$('emdp').textContent='';$('dcle').close();$('dmdp').showModal();$('nmdp').focus()};
+$('chmdp').onclick=ouvreMdp;$('amdp').onclick=()=>$('dmdp').close();
+$('gmdp').onclick=()=>{const a='abcdefghjkmnpqrstuvwxyz23456789',o=[];while(o.length<16){const v=crypto.getRandomValues(new Uint8Array(1))[0];if(v<a.length*8)o.push(a[v%a.length])}$('nmdp').value=o.join('').match(/.{4}/g).join('-')};
+$('fmdp').addEventListener('submit',async e=>{
+  e.preventDefault();const m=$('nmdp').value.trim();if(m.length<12){$('emdp').textContent='12 caractères au moins.';return}
+  $('bmdp').disabled=true;$('emdp').textContent='Chiffrement…';
+  try{await STOCK.motDePasse(m,(i,n)=>$('emdp').textContent='Chiffrement '+i+' / '+n);$('emdp').textContent='Enregistré. Transmets ce mot de passe avec le lien.';$('verrou').hidden=false;apresMdp()}
+  catch(x){$('emdp').textContent='Échec : '+(x?.message||x)}
+  $('bmdp').disabled=false;
+});
+let apresMdp=()=>{};
 addEventListener('epinglier-attente',()=>dit('Connexion perdue : l’enregistrement reprendra tout seul.'));
 
 /* démarrage */
@@ -696,7 +736,8 @@ addEventListener('epinglier-attente',()=>dit('Connexion perdue : l’enregistrem
     pins=s.docs.map(d=>({id:d.id,...d.data(),...encours.get(d.id),...attente.get(d.id)}));
     if(!s.metadata.fromCache||pins.length){clearTimeout(min);recu=true}
     dessine();if(recu&&!/^(Enreg|Échec|Export|Seule|Espace)/.test($('etat').textContent))compte();
-    if(!pret&&recu&&assets){pret=true;document.documentElement.dataset.epinglier='pret';postMessage({epinglier:'pret'},'*')}
+    $('verrou').hidden=!STOCK.protege;if(proprio&&recu&&!STOCK.protege&&!pret&&!demandeMdp){demandeMdp=true;apresMdp=()=>dessine();ouvreMdp()}
+    if(!pret&&recu&&assets&&STOCK.protege){pret=true;document.documentElement.dataset.epinglier='pret';postMessage({epinglier:'pret'},'*')}
   },e=>{clearTimeout(min);dit('Images inaccessibles : '+e.message)});
   db.collection('collections').orderBy('t').onSnapshot(s=>{
     cols=s.docs.map(d=>{const v=cols.find(c=>c.id===d.id);return v?.attend?v:{id:d.id,...d.data(),images:[...(d.data().images||[])]}});
